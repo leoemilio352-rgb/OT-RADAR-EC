@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OT-Radar EC — Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@300;400;500;600;700&display=swap');
+  :root {
+    --navy:#0D1F3C; --navy2:#0F2544; --navy3:#162D50;
+    --blue:#1A56A0; --teal:#0A7B8C; --teal2:#0D95AB;
+    --green:#1A7A4A; --red:#C0392B; --orange:#D4680A;
+    --ltblue:#D6E4F7; --ltteal:#D4F0F4; --ltgray:#F0F4F8;
+    --mgray:#6B7FA0; --dgray:#2A3A52; --border:#1E3560;
+    --text:#C8D8F0; --textdim:#7A94B8;
+    --mono:'IBM Plex Mono',monospace; --sans:'Inter',sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--navy); color:var(--text); font-family:var(--sans); font-size:14px; display:flex; min-height:100vh; }
+
+  /* SIDEBAR */
+  .sidebar { width:220px; background:var(--navy2); border-right:1px solid var(--border); display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; }
+  .logo { padding:20px 18px 16px; border-bottom:1px solid var(--border); }
+  .logo-title { font-family:var(--mono); font-size:16px; font-weight:600; color:#fff; letter-spacing:1px; }
+  .logo-title span { color:var(--teal2); }
+  .logo-sub { font-size:10px; color:var(--textdim); margin-top:3px; }
+  .nav { padding:12px 0; flex:1; }
+  .nav-section { font-size:9px; font-weight:600; color:var(--textdim); letter-spacing:1.5px; padding:12px 18px 6px; text-transform:uppercase; }
+  .nav-item { display:flex; align-items:center; gap:10px; padding:9px 18px; cursor:pointer; color:var(--textdim); font-size:13px; border-left:3px solid transparent; transition:all 0.15s; }
+  .nav-item:hover { color:var(--text); background:rgba(255,255,255,0.04); }
+  .nav-item.active { color:var(--teal2); background:rgba(13,149,171,0.08); border-left-color:var(--teal2); }
+  .alert-count { margin-left:auto; background:rgba(192,57,43,0.2); color:#F87171; border:1px solid rgba(192,57,43,0.3); padding:1px 6px; border-radius:10px; font-size:10px; font-family:var(--mono); }
+  .sidebar-footer { padding:14px 18px; border-top:1px solid var(--border); }
+  .scan-btn { width:100%; padding:10px; background:var(--teal); color:#fff; border:none; border-radius:6px; font-family:var(--mono); font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; transition:background 0.15s; }
+  .scan-btn:hover { background:var(--teal2); }
+  .scan-btn:disabled { background:var(--dgray); cursor:not-allowed; }
+  .pulse { width:8px; height:8px; background:#7FFFAA; border-radius:50%; animation:pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.7)} }
+  .last-scan { font-size:10px; color:var(--textdim); margin-top:6px; text-align:center; }
+
+  /* MAIN */
+  .main { margin-left:220px; flex:1; display:flex; flex-direction:column; }
+  .topbar { height:54px; background:var(--navy2); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 24px; gap:16px; position:sticky; top:0; z-index:10; }
+  .topbar-title { font-size:15px; font-weight:600; color:#fff; flex:1; }
+  .topbar-title span { color:var(--textdim); font-weight:400; font-size:13px; }
+  .live-badge { display:flex; align-items:center; gap:6px; background:rgba(26,122,74,0.15); border:1px solid rgba(26,122,74,0.3); padding:4px 10px; border-radius:20px; font-size:11px; font-family:var(--mono); color:#4ADE80; }
+  .live-dot { width:6px; height:6px; background:#4ADE80; border-radius:50%; animation:pulse 1.5s infinite; }
+  .topbar-btn { padding:6px 14px; border-radius:6px; border:1px solid var(--border); background:transparent; color:var(--text); font-size:12px; cursor:pointer; font-family:var(--sans); transition:all 0.15s; }
+  .topbar-btn:hover { background:rgba(255,255,255,0.06); }
+  .topbar-btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+
+  /* CONTENT */
+  .content { padding:20px 24px; flex:1; }
+
+  /* KPI CARDS */
+  .kpi-row { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:20px; }
+  .kpi-card { background:var(--navy3); border:1px solid var(--border); border-radius:8px; padding:14px 16px; position:relative; overflow:hidden; }
+  .kpi-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; }
+  .kpi-card.blue::before { background:var(--blue); }
+  .kpi-card.teal::before { background:var(--teal2); }
+  .kpi-card.red::before { background:var(--red); }
+  .kpi-card.orange::before { background:var(--orange); }
+  .kpi-card.green::before { background:var(--green); }
+  .kpi-label { font-size:10px; color:var(--textdim); text-transform:uppercase; letter-spacing:1px; margin-bottom:8px; }
+  .kpi-value { font-family:var(--mono); font-size:28px; font-weight:600; color:#fff; line-height:1; margin-bottom:4px; }
+  .kpi-value.red { color:#F87171; }
+  .kpi-value.orange { color:#FB923C; }
+  .kpi-value.green { color:#4ADE80; }
+  .kpi-value.teal { color:var(--teal2); }
+  .kpi-sub { font-size:11px; color:var(--textdim); }
+
+  /* SECTOR CARDS */
+  .section-label { font-size:10px; font-weight:600; color:var(--textdim); letter-spacing:1.5px; text-transform:uppercase; margin-bottom:10px; display:flex; align-items:center; gap:8px; }
+  .section-label::after { content:''; flex:1; height:1px; background:var(--border); }
+  .sector-row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
+  .sector-card { background:var(--navy3); border:1px solid var(--border); border-radius:8px; padding:12px 14px; display:flex; align-items:center; gap:12px; }
+  .sector-icon { font-size:22px; width:40px; height:40px; background:rgba(255,255,255,0.04); border-radius:8px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .sector-name { font-size:12px; font-weight:600; color:#fff; }
+  .sector-detail { font-size:11px; color:var(--textdim); margin-top:2px; }
+  .sector-risk { margin-left:auto; font-family:var(--mono); font-size:20px; font-weight:600; }
+
+  /* GRID */
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  .grid-3 { display:grid; grid-template-columns:2fr 1fr; gap:16px; margin-bottom:16px; }
+
+  /* PANELS */
+  .panel { background:var(--navy3); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+  .panel-header { padding:12px 16px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+  .panel-title { font-size:12px; font-weight:600; color:#fff; display:flex; align-items:center; gap:8px; }
+  .panel-title .icon { color:var(--teal2); }
+  .panel-badge { font-size:10px; font-family:var(--mono); padding:2px 8px; border-radius:10px; background:rgba(13,149,171,0.15); color:var(--teal2); border:1px solid rgba(13,149,171,0.25); }
+  .panel-badge.red { background:rgba(192,57,43,0.15); color:#F87171; border-color:rgba(192,57,43,0.3); }
+
+  /* ASSET TABLE */
+  .asset-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .asset-table th { text-align:left; padding:8px 12px; font-size:10px; color:var(--textdim); text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid var(--border); font-weight:500; }
+  .asset-table td { padding:10px 12px; border-bottom:1px solid rgba(30,53,96,0.5); color:var(--text); vertical-align:middle; }
+  .asset-table tr:last-child td { border-bottom:none; }
+  .asset-table tr:hover td { background:rgba(255,255,255,0.02); }
+  .asset-name { font-weight:600; font-size:12px; color:#fff; }
+  .asset-ip { font-family:var(--mono); font-size:11px; color:var(--textdim); }
+  .asset-icon { width:28px; height:28px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0; }
+
+  .proto-badge { font-family:var(--mono); font-size:10px; padding:2px 7px; border-radius:4px; font-weight:600; letter-spacing:0.5px; }
+  .proto-modbus { background:rgba(192,57,43,0.15); color:#F87171; border:1px solid rgba(192,57,43,0.3); }
+  .proto-dnp3   { background:rgba(212,104,10,0.15); color:#FB923C; border:1px solid rgba(212,104,10,0.3); }
+  .proto-s7     { background:rgba(26,86,160,0.2); color:#60A5FA; border:1px solid rgba(26,86,160,0.4); }
+  .proto-iec    { background:rgba(10,123,140,0.15); color:var(--teal2); border:1px solid rgba(10,123,140,0.3); }
+  .proto-http   { background:rgba(107,127,160,0.15); color:var(--mgray); border:1px solid rgba(107,127,160,0.2); }
+
+  .risk-bar-wrap { width:80px; }
+  .risk-bar-bg { height:5px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden; }
+  .risk-bar-fill { height:100%; border-radius:3px; transition:width 1s ease; }
+  .risk-label { font-family:var(--mono); font-size:11px; margin-top:3px; }
+  .status-dot { width:7px; height:7px; border-radius:50%; display:inline-block; margin-right:5px; }
+  .status-online { background:#4ADE80; box-shadow:0 0 6px #4ADE80; }
+  .status-warn   { background:#FB923C; box-shadow:0 0 6px #FB923C; }
+  .table-footer { padding:10px 16px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+  .tag { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; font-family:var(--mono); font-weight:600; }
+  .tag-egsi { background:rgba(10,123,140,0.15); color:var(--teal2); border:1px solid rgba(10,123,140,0.3); }
+  .tag-iec  { background:rgba(26,86,160,0.15); color:#60A5FA; border:1px solid rgba(26,86,160,0.3); }
+  .tag-nist { background:rgba(26,122,74,0.15); color:#4ADE80; border:1px solid rgba(26,122,74,0.3); }
+
+  /* ALERTS */
+  .alert-item { display:flex; align-items:flex-start; gap:10px; padding:10px 16px; border-bottom:1px solid rgba(30,53,96,0.5); }
+  .alert-item:last-child { border-bottom:none; }
+  .alert-sev { width:4px; border-radius:2px; align-self:stretch; flex-shrink:0; min-height:36px; }
+  .sev-critical { background:var(--red); }
+  .sev-high     { background:var(--orange); }
+  .sev-medium   { background:#B8860B; }
+  .alert-body { flex:1; }
+  .alert-title { font-size:12px; font-weight:600; color:#fff; margin-bottom:2px; }
+  .alert-meta { font-size:11px; color:var(--textdim); }
+  .alert-badge { font-size:9px; font-weight:700; padding:2px 6px; border-radius:3px; letter-spacing:0.5px; flex-shrink:0; align-self:flex-start; }
+  .badge-critical { background:rgba(192,57,43,0.2); color:#F87171; border:1px solid rgba(192,57,43,0.3); }
+  .badge-high     { background:rgba(212,104,10,0.2); color:#FB923C; border:1px solid rgba(212,104,10,0.3); }
+  .badge-medium   { background:rgba(184,134,11,0.2); color:#FCD34D; border:1px solid rgba(184,134,11,0.3); }
+
+  /* TOPOLOGY */
+  .topology-wrap { position:relative; height:260px; }
+  .topo-svg { width:100%; height:100%; }
+
+  /* DONUT */
+  .donut-wrap { display:flex; flex-direction:column; align-items:center; padding:8px 0; gap:12px; }
+  .donut-container { position:relative; width:130px; height:130px; }
+  .donut-center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; }
+  .donut-num { font-family:var(--mono); font-size:26px; font-weight:600; color:#fff; }
+  .donut-sub { font-size:10px; color:var(--textdim); }
+  .legend { width:100%; padding:0 8px; }
+  .legend-item { display:flex; align-items:center; gap:8px; padding:5px 0; font-size:11px; }
+  .legend-dot { width:8px; height:8px; border-radius:2px; flex-shrink:0; }
+  .legend-label { color:var(--textdim); flex:1; }
+  .legend-val { font-family:var(--mono); font-weight:600; }
+
+  /* LOADING */
+  .loading { text-align:center; padding:40px; color:var(--textdim); font-family:var(--mono); font-size:12px; }
+
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-title">OT<span>-Radar</span> EC</div>
+    <div class="logo-sub">Visibilidad OT · Sector Público Ecuador</div>
+  </div>
+  <nav class="nav">
+    <div class="nav-section">Principal</div>
+    <div class="nav-item active">⬡ &nbsp;Dashboard</div>
+    <div class="nav-item">⊞ &nbsp;Inventario de Activos</div>
+    <div class="nav-item">⚠ &nbsp;Alertas <span class="alert-count" id="alert-count">...</span></div>
+    <div class="nav-item">◎ &nbsp;Topología de Red</div>
+    <div class="nav-section">Análisis</div>
+    <div class="nav-item">◈ &nbsp;Risk Score OT</div>
+    <div class="nav-item">⬡ &nbsp;Protocolos ICS</div>
+    <div class="nav-section">Reportes</div>
+    <div class="nav-item">↓ &nbsp;Exportar PDF</div>
+    <div class="nav-item">⚙ &nbsp;Configuración</div>
+  </nav>
+  <div class="sidebar-footer">
+    <button class="scan-btn" onclick="runScan()">
+      <div class="pulse"></div> INICIAR ESCANEO
+    </button>
+    <div class="last-scan" id="last-scan">Cargando datos...</div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-title">Dashboard General <span>/ Red OT Monitorizada</span></div>
+    <div class="live-badge"><div class="live-dot"></div> EN VIVO</div>
+    <span style="font-family:var(--mono);font-size:11px;color:var(--textdim)">192.168.100.0/24</span>
+    <button class="topbar-btn primary" onclick="exportReport()">↓ Exportar PDF</button>
+  </div>
+
+  <div class="content">
+
+    <!-- KPIs -->
+    <div class="kpi-row">
+      <div class="kpi-card blue">
+        <div class="kpi-label">Activos Descubiertos</div>
+        <div class="kpi-value" id="kpi-total">...</div>
+        <div class="kpi-sub">dispositivos OT en red</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Riesgo Crítico</div>
+        <div class="kpi-value red" id="kpi-critical">...</div>
+        <div class="kpi-sub">requieren acción inmediata</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">Protocolos Expuestos</div>
+        <div class="kpi-value orange" id="kpi-protocols">...</div>
+        <div class="kpi-sub">Modbus, DNP3, S7, IEC-104</div>
+      </div>
+      <div class="kpi-card teal">
+        <div class="kpi-label">Asset Risk Score Avg.</div>
+        <div class="kpi-value teal" id="kpi-risk">...</div>
+        <div class="kpi-sub">Meta FRIC-EC: &lt; 30</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Alertas Activas</div>
+        <div class="kpi-value" id="kpi-alerts">...</div>
+        <div class="kpi-sub" id="kpi-alerts-sub">cargando...</div>
+      </div>
+    </div>
+
+    <!-- Sector Cards -->
+    <div class="section-label">Sectores Monitorizados</div>
+    <div class="sector-row">
+      <div class="sector-card">
+        <div class="sector-icon">⚡</div>
+        <div>
+          <div class="sector-name">CELEC EP — Energía</div>
+          <div class="sector-detail" id="sector-celec">cargando...</div>
+        </div>
+        <div class="sector-risk" id="risk-celec" style="color:#F87171">...</div>
+      </div>
+      <div class="sector-card">
+        <div class="sector-icon">💧</div>
+        <div>
+          <div class="sector-name">EPMAPS — Agua</div>
+          <div class="sector-detail" id="sector-epmaps">cargando...</div>
+        </div>
+        <div class="sector-risk" id="risk-epmaps" style="color:#FB923C">...</div>
+      </div>
+      <div class="sector-card">
+        <div class="sector-icon">📡</div>
+        <div>
+          <div class="sector-name">CNT EP — Telecom</div>
+          <div class="sector-detail" id="sector-cnt">cargando...</div>
+        </div>
+        <div class="sector-risk" id="risk-cnt" style="color:#4ADE80">...</div>
+      </div>
+    </div>
+
+    <!-- Topology + Donut -->
+    <div class="grid-3">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="icon">◎</span> Topología de Red OT</div>
+          <span class="panel-badge">Modelo Purdue</span>
+        </div>
+        <div style="padding:0">
+          <div class="topology-wrap">
+            <svg class="topo-svg" viewBox="0 0 520 260">
+              <defs>
+                <marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+                  <path d="M0,0 L6,3 L0,6 Z" fill="#1E3560"/>
+                </marker>
+              </defs>
+              <rect x="220" y="10" width="80" height="32" rx="6" fill="#162D50" stroke="#1A56A0" stroke-width="1.5"/>
+              <text x="260" y="31" text-anchor="middle" fill="#60A5FA" font-size="10" font-family="IBM Plex Mono">Firewall IT/OT</text>
+              <rect x="195" y="76" width="130" height="32" rx="6" fill="#162D50" stroke="#0A7B8C" stroke-width="1.5"/>
+              <text x="260" y="97" text-anchor="middle" fill="#0D95AB" font-size="10" font-family="IBM Plex Mono">SCADA Server</text>
+              <line x1="260" y1="42" x2="260" y2="76" stroke="#1E3560" stroke-width="1.5" marker-end="url(#arr)"/>
+              <rect x="40" y="152" width="100" height="32" rx="6" fill="#1A0A0A" stroke="#C0392B" stroke-width="1.5"/>
+              <circle cx="46" cy="168" r="4" fill="#F87171"/>
+              <text x="95" y="173" text-anchor="middle" fill="#F87171" font-size="9" font-family="IBM Plex Mono">PLC-01·Modbus</text>
+              <rect x="165" y="152" width="100" height="32" rx="6" fill="#160D02" stroke="#D4680A" stroke-width="1.5"/>
+              <circle cx="171" cy="168" r="4" fill="#FB923C"/>
+              <text x="220" y="173" text-anchor="middle" fill="#FB923C" font-size="9" font-family="IBM Plex Mono">RTU-03·DNP3</text>
+              <rect x="290" y="152" width="100" height="32" rx="6" fill="#091A09" stroke="#1A7A4A" stroke-width="1.5"/>
+              <circle cx="296" cy="168" r="4" fill="#4ADE80"/>
+              <text x="345" y="173" text-anchor="middle" fill="#4ADE80" font-size="9" font-family="IBM Plex Mono">HMI-02·IEC104</text>
+              <rect x="415" y="152" width="100" height="32" rx="6" fill="#1A0A0A" stroke="#C0392B" stroke-width="1.5"/>
+              <circle cx="421" cy="168" r="4" fill="#F87171"/>
+              <text x="468" y="173" text-anchor="middle" fill="#F87171" font-size="9" font-family="IBM Plex Mono">PLC-07·S7Comm</text>
+              <line x1="220" y1="108" x2="90" y2="152" stroke="#1E3560" stroke-width="1.2" stroke-dasharray="4,3"/>
+              <line x1="240" y1="108" x2="215" y2="152" stroke="#1E3560" stroke-width="1.2" stroke-dasharray="4,3"/>
+              <line x1="280" y1="108" x2="340" y2="152" stroke="#1E3560" stroke-width="1.2" stroke-dasharray="4,3"/>
+              <line x1="300" y1="108" x2="465" y2="152" stroke="#1E3560" stroke-width="1.2" stroke-dasharray="4,3"/>
+              <ellipse cx="90" cy="220" rx="30" ry="14" fill="#0D1F3C" stroke="#C0392B" stroke-width="1"/>
+              <text x="90" y="224" text-anchor="middle" fill="#F87171" font-size="8" font-family="IBM Plex Mono">Sensor x3</text>
+              <line x1="90" y1="184" x2="90" y2="206" stroke="#C0392B" stroke-width="1" stroke-dasharray="2,2"/>
+              <ellipse cx="340" cy="220" rx="30" ry="14" fill="#0D1F3C" stroke="#1A7A4A" stroke-width="1"/>
+              <text x="340" y="224" text-anchor="middle" fill="#4ADE80" font-size="8" font-family="IBM Plex Mono">Actuador x2</text>
+              <line x1="340" y1="184" x2="340" y2="206" stroke="#1A7A4A" stroke-width="1" stroke-dasharray="2,2"/>
+              <text x="10" y="145" fill="#6B7FA0" font-size="9" font-family="Inter">Nivel 1 — Campo</text>
+              <text x="10" y="70"  fill="#6B7FA0" font-size="9" font-family="Inter">Nivel 2 — Control</text>
+              <text x="10" y="20"  fill="#6B7FA0" font-size="9" font-family="Inter">Nivel 3 — IT</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="icon">◈</span> Distribución de Riesgo</div>
+        </div>
+        <div style="padding:14px 16px">
+          <div class="donut-wrap">
+            <div class="donut-container">
+              <svg viewBox="0 0 100 100" style="transform:rotate(-90deg)">
+                <circle cx="50" cy="50" r="38" fill="none" stroke="#1E3560" stroke-width="12"/>
+                <circle id="d-critical" cx="50" cy="50" r="38" fill="none" stroke="#C0392B" stroke-width="12" stroke-dasharray="0 239"/>
+                <circle id="d-high"     cx="50" cy="50" r="38" fill="none" stroke="#D4680A" stroke-width="12" stroke-dasharray="0 239" stroke-dashoffset="0"/>
+                <circle id="d-medium"   cx="50" cy="50" r="38" fill="none" stroke="#B8860B" stroke-width="12" stroke-dasharray="0 239" stroke-dashoffset="0"/>
+                <circle id="d-low"      cx="50" cy="50" r="38" fill="none" stroke="#1A7A4A" stroke-width="12" stroke-dasharray="0 239" stroke-dashoffset="0"/>
+              </svg>
+              <div class="donut-center">
+                <div class="donut-num" id="donut-total">...</div>
+                <div class="donut-sub">activos</div>
+              </div>
+            </div>
+            <div class="legend">
+              <div class="legend-item">
+                <div class="legend-dot" style="background:#C0392B"></div>
+                <div class="legend-label">Crítico (70-100)</div>
+                <div class="legend-val" style="color:#F87171" id="leg-critical">...</div>
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot" style="background:#D4680A"></div>
+                <div class="legend-label">Alto (50-70)</div>
+                <div class="legend-val" style="color:#FB923C" id="leg-high">...</div>
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot" style="background:#B8860B"></div>
+                <div class="legend-label">Medio (30-50)</div>
+                <div class="legend-val" style="color:#FCD34D" id="leg-medium">...</div>
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot" style="background:#1A7A4A"></div>
+                <div class="legend-label">Bajo (&lt; 30)</div>
+                <div class="legend-val" style="color:#4ADE80" id="leg-low">...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Asset Table + Alerts -->
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="icon">⊞</span> Inventario de Activos OT</div>
+          <span class="panel-badge" id="assets-badge">cargando...</span>
+        </div>
+        <div id="assets-table-wrap">
+          <div class="loading">Cargando activos...</div>
+        </div>
+        <div class="table-footer">
+          <span style="font-size:11px;color:var(--textdim)" id="assets-footer">...</span>
+          <div style="display:flex;gap:6px">
+            <span class="tag tag-egsi">EGSI v3.0</span>
+            <span class="tag tag-iec">IEC 62443</span>
+            <span class="tag tag-nist">NIST 800-82</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="icon">⚠</span> Alertas Activas</div>
+          <span class="panel-badge red" id="alerts-badge">cargando...</span>
+        </div>
+        <div id="alerts-list">
+          <div class="loading">Cargando alertas...</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+const API = '';
+
+// ── Colores por protocolo
+function protoBadge(proto) {
+  const p = (proto || '').toLowerCase();
+  if (p.includes('modbus')) return `<span class="proto-badge proto-modbus">${proto}</span>`;
+  if (p.includes('dnp3'))   return `<span class="proto-badge proto-dnp3">${proto}</span>`;
+  if (p.includes('s7'))     return `<span class="proto-badge proto-s7">${proto}</span>`;
+  if (p.includes('iec'))    return `<span class="proto-badge proto-iec">${proto}</span>`;
+  return `<span class="proto-badge proto-http">${proto}</span>`;
+}
+
+// ── Color por riesgo
+function riskColor(score) {
+  if (score >= 70) return '#F87171';
+  if (score >= 50) return '#FB923C';
+  if (score >= 30) return '#FCD34D';
+  return '#4ADE80';
+}
+function riskBgColor(score) {
+  if (score >= 70) return '#C0392B';
+  if (score >= 50) return '#D4680A';
+  if (score >= 30) return '#B8860B';
+  return '#1A7A4A';
+}
+
+// ── Icono por sector
+function sectorIcon(sector) {
+  if (sector.includes('CELEC')) return '⚡';
+  if (sector.includes('EPMAPS')) return '💧';
+  if (sector.includes('CNT')) return '📡';
+  return '🏭';
+}
+
+// ── Cargar estadísticas
+async function loadStats() {
+  try {
+    const res = await fetch(`${API}/api/stats`);
+    const s = await res.json();
+    document.getElementById('kpi-total').textContent = s.total_assets;
+    document.getElementById('kpi-critical').textContent = s.critical;
+    document.getElementById('kpi-protocols').textContent = s.protocols;
+    document.getElementById('kpi-risk').textContent = s.avg_risk;
+    document.getElementById('kpi-alerts').textContent = s.total_alerts;
+    document.getElementById('kpi-alerts-sub').textContent = `${s.critical_alerts} críticas sin resolver`;
+    document.getElementById('alert-count').textContent = s.total_alerts;
+    document.getElementById('donut-total').textContent = s.total_assets;
+    document.getElementById('leg-critical').textContent = s.critical;
+    document.getElementById('leg-high').textContent = s.high;
+    document.getElementById('leg-medium').textContent = s.medium;
+    document.getElementById('leg-low').textContent = s.low;
+    // Donut arcs
+    const circ = 239;
+    const total = s.total_assets || 1;
+    const critArc = (s.critical / total) * circ;
+    const highArc = (s.high / total) * circ;
+    const medArc  = (s.medium / total) * circ;
+    const lowArc  = (s.low / total) * circ;
+    let offset = 0;
+    document.getElementById('d-critical').setAttribute('stroke-dasharray', `${critArc} ${circ}`);
+    document.getElementById('d-critical').setAttribute('stroke-dashoffset', 0);
+    offset -= critArc;
+    document.getElementById('d-high').setAttribute('stroke-dasharray', `${highArc} ${circ}`);
+    document.getElementById('d-high').setAttribute('stroke-dashoffset', offset);
+    offset -= highArc;
+    document.getElementById('d-medium').setAttribute('stroke-dasharray', `${medArc} ${circ}`);
+    document.getElementById('d-medium').setAttribute('stroke-dashoffset', offset);
+    offset -= medArc;
+    document.getElementById('d-low').setAttribute('stroke-dasharray', `${lowArc} ${circ}`);
+    document.getElementById('d-low').setAttribute('stroke-dashoffset', offset);
+    document.getElementById('last-scan').textContent = 'Último escaneo: hace 8 min';
+  } catch(e) {
+    console.error('Error stats:', e);
+  }
+}
+
+// ── Cargar activos
+async function loadAssets() {
+  try {
+    const res = await fetch(`${API}/api/assets`);
+    const assets = await res.json();
+    document.getElementById('assets-badge').textContent = `${assets.length} activos`;
+    document.getElementById('assets-footer').textContent = `Mostrando ${Math.min(assets.length,6)} de ${assets.length} activos`;
+    // Sector stats
+    const sectors = {};
+    assets.forEach(a => {
+      if (!sectors[a.sector]) sectors[a.sector] = {count:0,maxRisk:0};
+      sectors[a.sector].count++;
+      if (a.risk_score > sectors[a.sector].maxRisk) sectors[a.sector].maxRisk = a.risk_score;
+    });
+    for (const [sector, data] of Object.entries(sectors)) {
+      const key = sector.includes('CELEC') ? 'celec' : sector.includes('EPMAPS') ? 'epmaps' : 'cnt';
+      const detailEl = document.getElementById(`sector-${key}`);
+      const riskEl   = document.getElementById(`risk-${key}`);
+      if (detailEl) detailEl.textContent = `${data.count} activos monitorizados`;
+      if (riskEl)   { riskEl.textContent = data.maxRisk; riskEl.style.color = riskColor(data.maxRisk); }
+    }
+    // Table
+    const shown = assets.slice(0, 6);
+    let html = `<table class="asset-table">
+      <thead><tr>
+        <th>Activo</th><th>Protocolo</th><th>Sector</th><th>Risk Score</th><th>Estado</th>
+      </tr></thead><tbody>`;
+    shown.forEach(a => {
+      const color = riskColor(a.risk_score);
+      const bgColor = riskBgColor(a.risk_score);
+      const statusDot = a.status === 'alert'
+        ? '<span class="status-dot status-warn"></span>Alerta'
+        : '<span class="status-dot status-online"></span>Online';
+      html += `<tr>
+        <td><div style="display:flex;align-items:center;gap:8px">
+          <div class="asset-icon" style="background:${bgColor}22">${sectorIcon(a.sector)}</div>
+          <div><div class="asset-name">${a.hostname}</div>
+          <div class="asset-ip">${a.ip}</div></div>
+        </div></td>
+        <td>${protoBadge(a.protocol)}</td>
+        <td style="color:var(--textdim)">${sectorIcon(a.sector)} ${a.sector}</td>
+        <td><div class="risk-bar-wrap">
+          <div class="risk-bar-bg"><div class="risk-bar-fill" style="width:${a.risk_score}%;background:${bgColor}"></div></div>
+          <div class="risk-label" style="color:${color}">${a.risk_score}</div>
+        </div></td>
+        <td>${statusDot}</td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+    document.getElementById('assets-table-wrap').innerHTML = html;
+  } catch(e) {
+    console.error('Error assets:', e);
+  }
+}
+
+// ── Cargar alertas
+async function loadAlerts() {
+  try {
+    const res = await fetch(`${API}/api/alerts`);
+    const alerts = await res.json();
+    document.getElementById('alerts-badge').textContent = `${alerts.length} alertas`;
+    let html = '';
+    alerts.forEach(a => {
+      const sevClass = a.severity === 'critical' ? 'sev-critical' :
+                       a.severity === 'high' ? 'sev-high' : 'sev-medium';
+      const badgeClass = a.severity === 'critical' ? 'badge-critical' :
+                         a.severity === 'high' ? 'badge-high' : 'badge-medium';
+      const badgeText = a.severity === 'critical' ? 'CRÍTICO' :
+                        a.severity === 'high' ? 'ALTO' : 'MEDIO';
+      const time = new Date(a.timestamp).toLocaleTimeString('es-EC', {hour:'2-digit',minute:'2-digit'});
+      html += `<div class="alert-item">
+        <div class="alert-sev ${sevClass}"></div>
+        <div class="alert-body">
+          <div class="alert-title">${a.title}</div>
+          <div class="alert-meta">${a.asset_ip} · ${a.description}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+          <span class="alert-badge ${badgeClass}">${badgeText}</span>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--textdim)">${time}</span>
+        </div>
+      </div>`;
+    });
+    document.getElementById('alerts-list').innerHTML = html;
+  } catch(e) {
+    console.error('Error alerts:', e);
+  }
+}
+
+// ── Simular escaneo
+async function runScan() {
+  const btn = document.querySelector('.scan-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="pulse"></div> ESCANEANDO RED...';
+
+  try {
+    const res = await fetch('/api/scan', { method: 'POST' });
+    const data = await res.json();
+    console.log('Escaneo iniciado:', data);
+
+    // Esperar 15 segundos y recargar datos
+    let countdown = 15;
+    const interval = setInterval(() => {
+      btn.innerHTML = `<div class="pulse"></div> ESCANEANDO... ${countdown}s`;
+      countdown--;
+      if (countdown <= 0) {
+        clearInterval(interval);
+        loadStats();
+        loadAssets();
+        loadAlerts();
+        btn.disabled = false;
+        btn.innerHTML = '<div class="pulse"></div> INICIAR ESCANEO';
+        document.getElementById('last-scan').textContent =
+          'Último escaneo: hace 0 min';
+      }
+    }, 1000);
+
+  } catch(e) {
+    console.error('Error escaneo:', e);
+    btn.disabled = false;
+    btn.innerHTML = '<div class="pulse"></div> INICIAR ESCANEO';
+  }
+}
+// ── Exportar reporte
+function exportReport() {
+  alert('Función de exportación PDF disponible en la siguiente versión.\nPor ahora usa Ctrl+P para imprimir el dashboard.');
+}
+
+// ── Iniciar
+loadStats();
+loadAssets();
+loadAlerts();
+
+// Auto-refresh cada 30 segundos
+setInterval(() => { loadStats(); loadAssets(); loadAlerts(); }, 30000);
+</script>
+</body>
+</html>
